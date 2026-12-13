@@ -51,7 +51,7 @@ DSH 的 LLM 请求重试与自动恢复设置页. 在插件管理页编辑, 保�
 
 ## 安装与使用
 
-需要 DSH `>=0.2.0-rc.1 <0.3.0`, 以及宿主的 `settings`, `agents`, `sessions` 服务. 插件自带配置 UI, 不需要另外安装 UI 包.
+需要 DSH `^0.3.0-rc.1`, 以及宿主的 `settings`, `agents`, `sessions` 服务. 插件自带配置 UI, 不需要另外安装 UI 包.
 
 ```shell
 dsh plugin --profile web add github:azazo1/dsh-llm-retry-settings

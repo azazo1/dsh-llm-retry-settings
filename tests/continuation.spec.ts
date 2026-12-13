@@ -390,6 +390,12 @@ test('等待 idle 时配置关闭, 排队输入和 dispose 均使待发续写失
     (h: any) => { h.agent.inbox.nextTurn.push({ id: 'user' }) },
     (h: any) => { h.ctx.emit('session/disposed', h.agent.session) },
     (h: any) => { h.ctx.emit(agentCarrier(h.agent), 'agent/disposed', { agent: h.agent }) },
+    (h: any) => {
+      h.ctx.emit(agentCarrier(h.agent), 'agent/disposed', { agent: h.agent })
+      h.append('user/message', { source: { kind: 'user' } })
+    },
+    (h: any) => { h.ctx.agents.get = () => ({ ...h.agent }) },
+    (h: any) => { h.agent.status = 'running' },
     (h: any) => { h.ctx.fiber.dispose() },
     (h: any) => { h.append('user/message', { source: { kind: 'user' } }) },
   ]) {

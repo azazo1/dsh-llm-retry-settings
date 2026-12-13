@@ -57,7 +57,8 @@ async function mount(withSettings: boolean, initial: Partial<Config> = { repeatM
     const id = await root.loader.create({ name: 'cordis:retry-test', config: initial })
     await root.loader.await()
     const entry = root.loader.resolve(id)
-    const fiber = entry.fiber!
+    // 与 SettingsForms.configure 一致, 经所属上下文取得实际实例, 不比较 Loader 代理.
+    const fiber = entry.fiber!.ctx.fiber
     return {
       root, entry, fiber, live, presentations,
       update: async (config: Partial<Config>) => {
@@ -97,9 +98,10 @@ for (const channel of ['text-delta', 'reasoning-delta'] as const) {
   test(`真实 Loader 更新同步到所属插件并控制 ${channel} 中止`, async t => {
     const h = await mount(true)
     t.after(() => h.root.fiber.dispose())
-    assert.deepEqual(h.presentations, [h.fiber])
-    const raw = h.fiber.config as any
-    const repeatReference = raw.repeatMode
+    assert.equal(h.presentations.length, 1)
+    assert.equal(Object.is(h.presentations[0], h.fiber), true)
+    const effective = h.fiber.effectiveConfig as any
+    const repeatReference = effective.repeatMode
     assert.equal(h.live.current().repeatMode, 'off')
     const cancellations: unknown[] = []
     const agent: any = {
@@ -120,8 +122,9 @@ for (const channel of ['text-delta', 'reasoning-delta'] as const) {
     // 不调用 current(), 直接检查所属实例的更新监听器是否已刷新快照.
     assert.equal(h.live.value.repeatMode, 'continue')
     assert.equal(h.live.value.repeatMinChars, 512)
-    assert.equal(h.fiber.config, raw)
-    assert.equal(raw.repeatMode, repeatReference)
+    assert.equal(h.fiber.effectiveConfig, effective)
+    assert.equal(effective.repeatMode, repeatReference)
+    assert.equal(repeatReference.get(), 'continue')
     chunk('x'.repeat(256))
     assert.equal(cancellations.length, 0)
 
@@ -141,12 +144,12 @@ for (const channel of ['text-delta', 'reasoning-delta'] as const) {
 test('稳定配置引用即使没有更新监听器也读取最新字段, 未变化时复用归一化快照', async t => {
   const h = await mount(false)
   t.after(() => h.root.fiber.dispose())
-  const raw = h.fiber.config
+  const effective = h.fiber.effectiveConfig
   assert.equal(h.live.current().repeatMode, 'off')
   await h.update({ repeatMode: 'continue', repeatMinRepeats: 6, repeatMinChars: 512,
     retryableCodes: ['SERVER'], overrides: [{ provider: '*', model: '*', maxRetries: 7,
       initialDelayMs: -1, maxDelayMs: -1, jitterRatio: -1 }] })
-  assert.equal(h.fiber.config, raw)
+  assert.equal(h.fiber.effectiveConfig, effective)
   const live = h.live.current()
   assert.equal(live.repeatMode, 'continue')
   assert.equal(live.repeatMinRepeats, 6)

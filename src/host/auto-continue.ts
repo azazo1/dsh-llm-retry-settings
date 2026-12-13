@@ -13,12 +13,12 @@
  * @module dsh-llm-retry-settings/host/auto-continue
  */
 
-import { randomUUID } from 'node:crypto'
+import { createUserMessage } from '@deepseek-ai/dsh-llm/message'
 import type { Context } from '@deepseek-ai/cordis'
 // 类型侧导入: 它们把 `agent/status` 与 `session/event` / `session/disposed` 并进
 // cordis 的 Events 表, 运行时不需要这两个包.
-import type {} from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-session'
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Session, SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
 import { PRODUCER_ID } from '../shared.ts'
 import { recoveryPolicy, type RecoveryKind } from './recovery-policy.ts'
 import type { RepetitionGuard } from './repetition/guard.ts'
@@ -27,6 +27,13 @@ import type { GoalRecovery } from './goal-recovery.ts'
 import type { LiveConfig } from './live-config.ts'
 import type { Observer } from './observation.ts'
 import type { SessionModels } from './session-models.ts'
+
+const CONTINUATION_SOURCE = `plugin:${PRODUCER_ID}` as const
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    [CONTINUATION_SOURCE]: { readonly kind: typeof CONTINUATION_SOURCE }
+  }
+}
 
 /** 会话账本上限 (防长跑进程无界增长). */
 const STATE_MAX = 200
@@ -60,39 +67,11 @@ interface ContinueState {
   lastTurn: number
 }
 
-/** 会话事件的最小结构. */
-interface SessionEventLike {
-  type?: unknown
-  data?: any
-}
-
-/** 会话的最小结构 (只用到公开的 `seq` / `eventAt`). */
-interface SessionLike {
-  id?: unknown
-  seq?: number
-  eventAt?: (index: number) => SessionEventLike | undefined
-}
-
-/** 回合结束原因. */
-interface TurnEnd {
-  turn: number
-  kind: string
-  code?: string | undefined
-  reason?: any
-}
-
-/** 从回合结束原因里取错误码 (三个历史落点). */
-function codeOf(reason: any): string | undefined {
-  const code = reason?.error?.code ?? reason?.error?.failure?.code ?? reason?.failure?.code
-  return typeof code === 'string' ? code : undefined
-}
+type TurnEnd = SessionEvent<'turn/end'>['data']
 
 /** `agent.inbox` 是否已有待处理消息 (用户自己排队/steer 的输入). */
-function inboxBusy(agent: any): boolean {
-  const inbox = agent?.inbox
-  if (inbox === undefined || inbox === null) return false
-  const size = (value: unknown): number => (Array.isArray(value) ? value.length : 0)
-  return size(inbox.nextTurn) > 0 || size(inbox.nextStep) > 0
+function inboxBusy({ inbox }: Agent): boolean {
+  return inbox.nextTurn.length > 0 || inbox.nextStep.length > 0
 }
 
 /**
@@ -102,51 +81,21 @@ function inboxBusy(agent: any): boolean {
  * 事件——turn/end 之后紧跟的事件寥寥, 再多就说明这个会话不正常, 宁可不续写也不做
  * 全量扫描. 读取走公开的 `seq` / `eventAt()`, 不依赖 Session 内部的 log 数组.
  */
-function lastTurnEnd(session: SessionLike): TurnEnd | undefined {
-  if (typeof session.eventAt !== 'function' || typeof session.seq !== 'number') return undefined
-  const end = session.seq
-  const read = (index: number): TurnEnd | undefined => {
-    const event = session.eventAt?.(index)
-    if (event?.type !== 'turn/end') return undefined
-    const reason = event.data?.reason
-    return {
-      turn: typeof event.data?.turn === 'number' ? event.data.turn : -1,
-      kind: typeof reason?.kind === 'string' ? reason.kind : '',
-      code: codeOf(reason),
-      reason,
-    }
-  }
-  // 兜底路径每次 idle 都会调用: turn/end 几乎总在尾部, 先扫 24 条, 未命中才放宽到 400.
-  const near = Math.max(0, end - 24)
-  for (let i = end - 1; i >= near; i -= 1) {
-    const hit = read(i)
-    if (hit !== undefined) return hit
-  }
-  const far = Math.max(0, end - 400)
-  for (let i = near - 1; i >= far; i -= 1) {
-    const hit = read(i)
-    if (hit !== undefined) return hit
+function lastTurnEnd(session: Session): TurnEnd | undefined {
+  const floor = Math.max(0, session.seq - 400)
+  for (let i = session.seq - 1; i >= floor; i -= 1) {
+    const event = session.eventAt(i as SessionSeq)
+    if (event?.type === 'turn/end') return event.data
+    if (event?.type === 'turn/start' || event?.type === 'user/message') break
   }
   return undefined
 }
 
-/**
- * 手工构造续写用的 UserMessage.
- *
- * 不用 `createUserMessage` (`@deepseek-ai/dsh-llm`): 宿主 bundle 以 `bundle: true`
- * 构建, 引入该包会把整个 dsh-llm 打进来. 产物形状与
- * `createUserMessage({content,source})` 一致——id/role/content/source 四字段 + 深冻结,
- * `Session.append` 的运行时校验只要求 JSON 可序列化.
- */
-function makeContinuationMessage(text: string): unknown {
-  return Object.freeze({
-    id: randomUUID(),
-    role: 'user',
-    content: Object.freeze([Object.freeze({ type: 'text', text })]),
-    // session 格式 v4 拒绝退役的 `kind: 'plugin'`: 第三方生产者必须写
-    // `plugin:<生产者 id>`, 否则投递时抛 format v4 message requires a
-    // producer-owned source kind (用户可见为 "本轮运行失败").
-    source: Object.freeze({ kind: `plugin:${PRODUCER_ID}` }),
+/** 续写保留生产者身份, 不会被当作人工新消息重置恢复预算. */
+function makeContinuationMessage(text: string) {
+  return createUserMessage({
+    content: [{ type: 'text', text }],
+    source: { kind: CONTINUATION_SOURCE },
   })
 }
 
@@ -159,18 +108,14 @@ function makeContinuationMessage(text: string): unknown {
  * model 中转是否回显上一段思考. 所以这里只把 text=yes/no 写进 host.log, 供用户自定义
  * 续写提示词时判断措辞.
  */
-function visibleTextBeforeTurnEnd(session: SessionLike, turn: number): boolean {
-  if (typeof session.eventAt !== 'function' || typeof session.seq !== 'number') return true
+function visibleTextBeforeTurnEnd(session: Session, turn: number): boolean {
   const end = session.seq
-  const hasText = (content: unknown): boolean =>
-    Array.isArray(content)
-    && content.some((part: any) => part?.type === 'text' && typeof part.text === 'string' && part.text.trim() !== '')
   for (let i = end - 1, floor = Math.max(-1, end - 120); i > floor; i -= 1) {
-    const event = session.eventAt(i)
+    const event = session.eventAt(i as SessionSeq)
     if (event === undefined || typeof event.type !== 'string') continue
     if (event.type === 'turn/start' && event.data?.turn === turn) return false
     if (event.type === 'assistant/message') {
-      if (hasText(event.data?.message?.content ?? event.data?.content)) return true
+      if (event.data.message.content.some(part => part.type === 'text' && part.text.trim() !== '')) return true
     }
   }
   return false
@@ -197,17 +142,16 @@ export class AutoContinue {
 
   /** 挂上三条事件监听. */
   install(): void {
-    this.ctx.on('session/event', (session: any, event: any) => {
+    this.ctx.on('session/event', (session, event) => {
       this.onSessionEvent(session, event)
     })
     // 兜底触发: 回合结束且没有后续工作时 agent 转 idle, 此时 turn/end 已落日志.
     // 若主路径 (session/event) 正常, lastTurn 去重会让这里直接 return.
-    this.ctx.on('agent/status', (payload: any) => {
-      this.onAgentStatus(payload)
+    this.ctx.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') this.onAgentIdle(agent)
     })
     // 会话离场即清账本, 避免长跑进程里 Map 无界增长.
-    this.ctx.on('session/disposed', (session: any) => {
-      if (session === undefined || session === null) return
+    this.ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.states.delete(id)
       this.models.forget(id)
@@ -239,10 +183,8 @@ export class AutoContinue {
     state.generation += 1
   }
 
-  private onSessionEvent(session: any, event: any): void {
+  private onSessionEvent(session: Session, event: SessionEvent): void {
     try {
-      if (session === undefined || session === null || event === undefined || event === null) return
-      if (typeof event.type !== 'string') return
       switch (event.type) {
         case 'user/message': {
           const state = this.stateOf(String(session.id))
@@ -255,7 +197,7 @@ export class AutoContinue {
             return
           }
           // 识别自己的续写消息: v4 形态 `kind='plugin:'+PRODUCER_ID`.
-          if (kind === `plugin:${PRODUCER_ID}`) diag(`续写消息已入会话 session=${session.id}`)
+          if (kind === CONTINUATION_SOURCE) diag(`续写消息已入会话 session=${session.id}`)
           return
         }
         // 模型名只在请求元数据里: payload 里只有 provider, overrides 的 model 匹配全靠这里.
@@ -273,17 +215,7 @@ export class AutoContinue {
           return
         }
         case 'turn/end': {
-          const reason = event.data?.reason
-          if (reason === undefined || reason === null || typeof reason.kind !== 'string') return
-          this.handleTurnEnd(
-            session,
-            typeof event.data?.turn === 'number' ? event.data.turn : -1,
-            reason.kind,
-            'session/event',
-            undefined,
-            codeOf(reason),
-            reason,
-          )
+          this.handleTurnEnd(session, event.data, 'session/event')
           return
         }
         default:
@@ -295,17 +227,16 @@ export class AutoContinue {
     }
   }
 
-  private onAgentStatus(payload: any): void {
+  private onAgentIdle(agent: Agent): void {
     try {
-      if (payload === undefined || payload === null || payload.status !== 'idle') return
       // 三类恢复独立控制, 不能仅用 token 开关关闭 idle 兜底.
       const config = this.live.current()
       if (!config.autoContinue && !config.errorContinue && config.repeatMode !== 'continue') return
-      const session = payload.agent?.session
-      if (session === undefined || session === null || session.id === undefined) return
+      const session = agent.session
+      if (this.ctx.agents.get(session.id) !== agent) return
       const end = lastTurnEnd(session)
       if (end === undefined) return
-      this.handleTurnEnd(session, end.turn, end.kind, 'agent/status', payload.agent, end.code, end.reason)
+      this.handleTurnEnd(session, end, 'agent/status')
     } catch (error) {
       diag(`自动续写处理异常（agent/status）：${String(error)}`)
     }
@@ -314,28 +245,21 @@ export class AutoContinue {
   /**
    * 一次 turn/end 的唯一处理入口, 两条触发路径共用.
    * @param session - 会话.
-   * @param turn - 回合号.
-   * @param kind - 结束原因类别.
    * @param via - 触发路径 (诊断用).
-   * @param agentHint - 兜底路径已经拿到的 agent 实例.
-   * @param errorCode - 结束原因里的错误码.
    */
   private handleTurnEnd(
-    session: any,
-    turn: number,
-    kind: string,
+    session: Session,
+    { turn, reason }: TurnEnd,
     via: string,
-    agentHint?: any,
-    errorCode?: string | undefined,
-    reason?: any,
   ): void {
+    const { kind } = reason
     const config = this.live.current()
     const state = this.stateOf(String(session.id))
     if (state.lastTurn === turn) return
     state.lastTurn = turn
     const repeated = this.repetition?.take(String(session.id), turn, reason) === true
     const truncation = kind === 'max-tokens'
-    const transientFailure = kind === 'error' && TRANSIENT_CONTINUE_CODES.has(errorCode ?? '')
+    const transientFailure = kind === 'error' && TRANSIENT_CONTINUE_CODES.has(reason.error.code)
     const recovery: RecoveryKind | undefined = repeated ? 'repeat' : truncation ? 'token' : transientFailure ? 'error' : undefined
     if (recovery === undefined) {
       // 仅正常完成重置, 手动中止及不可恢复错误不提供新的自动恢复预算.
@@ -355,30 +279,8 @@ export class AutoContinue {
       }
       return
     }
-    // agentHint: 兜底路径已经拿到实例, 不必再问注册表, 也就不会被 ctx.agents 是否可用卡住.
-    let agent: any = agentHint
-    if (agent === undefined || agent === null) {
-      const agents = (this.ctx as unknown as { agents?: { get(id: string): any } }).agents
-      if (agents === undefined || typeof agents.get !== 'function') {
-        diag(`bail via=${via}: ctx.agents 不可用（inject 未满足？）`)
-        return
-      }
-      agent = agents.get(String(session.id))
-      if (agent === undefined || agent === null) {
-        diag(`bail via=${via}: agents.get(${String(session.id)}) 无实例`)
-        return
-      }
-    }
-    // 按 id 比对而非对象引用: resume/fork 之后 store 可能给出同 id 的另一个 Session
-    // 实例, 引用相等会误判成 "不是同一个会话" 而静默放弃.
-    if (agent.session?.id !== session.id) {
-      diag(`bail via=${via}: agent.session.id=${String(agent.session?.id)} 与事件 session.id=${String(session.id)} 不符`)
-      return
-    }
-    if (typeof agent.followup !== 'function') {
-      diag(`bail via=${via}: agent.followup 不是函数（type=${typeof agent.followup}）`)
-      return
-    }
+    const agent = this.ctx.agents.get(session.id)
+    if (!agent || agent.session.id !== session.id) return
     // 用户自己排了消息 (或 steer) 时不再补续写: 那条消息本身就是 "继续".
     if (inboxBusy(agent)) {
       this.observer.skippedByUser(turn)
@@ -407,49 +309,36 @@ export class AutoContinue {
     const hasVisibleText = visibleTextBeforeTurnEnd(session, turn)
     const generation = state.generation
     const sessionId = String(session.id)
-    const attempt = (round: number): void => {
-      void (async () => {
-        try {
-          if (typeof agent.whenIdle === 'function') await agent.whenIdle()
-          else await new Promise((resolve) => setTimeout(resolve, 0))
-          // 等待期间情况可能已经变了: 跑了新回合, 人工重新发言 (chain 被重置), 或会话
-          // 已 dispose. 任何一种都放弃, 绝不补一发过期的续写.
-          if (state.lastTurn !== turn || state.generation !== generation || !this.states.has(sessionId)) {
-            diag(`放弃过期投递 round=${round} via=${via} session=${sessionId} turn=${turn}`)
-            return
-          }
-          // 等待 whenIdle 期间用户可能已经自己发言/排队: 让位给用户.
-          if (inboxBusy(agent)) {
-            this.observer.skippedByUser(turn)
-            diag(`放弃投递 round=${round} via=${via} session=${sessionId}：等待期间 inbox 已有新消息`)
-            return
-          }
-          const fresh = recoveryPolicy(this.live.current(), recovery)
-          if (!fresh.enabled || state.counts[recovery] >= fresh.limit) return
-          const message = makeContinuationMessage(fresh.prompt)
-          if (goalTicket) {
-            if (!this.goals?.recover(agent, goalTicket, message)) {
-              diag(`放弃 goal 恢复 session=${sessionId} turn=${turn}: 目标已变化或轮次耗尽`)
-              return
-            }
-          } else {
-            agent.followup(message)
-          }
-          // 仅成功恢复或入队才占预算, 排队让位或投递失败不消耗次数.
-          state.counts[recovery] += 1
-          const known = this.models.of(sessionId)
-          this.observer.continued({ turn, provider: known?.provider, model: known?.model })
-          diag(`续写已投递 round=${round} via=${via} session=${sessionId} turn=${turn}`
-            + ` recovery=${recovery} prompt=${fresh.custom ? 'custom' : 'default'}`
-            + ` text=${hasVisibleText ? 'yes' : 'no'} count=${state.counts[recovery]}/${fresh.limit}`)
-        } catch (error) {
-          diag(`续写投递失败 round=${round} via=${via} session=${sessionId} turn=${turn}：${String(error)}`)
-          // Inbox.mutate 是先 append 后改本地数组, 重入抛错即未入队, 只有这一种错误可以
-          // 重试而不会双插.
-          if (round === 1 && String(error).includes('reenter')) setTimeout(() => { attempt(2) }, 0)
+    void agent.whenIdle().then(() => {
+      // 一个 id 可以先后对应不同 Agent 和恢复链, 不能向后来者投递旧任务.
+      if (state.lastTurn !== turn || state.generation !== generation || this.states.get(sessionId) !== state
+        || this.ctx.agents.get(session.id) !== agent || agent.status !== 'idle') {
+        diag(`放弃过期投递 via=${via} session=${sessionId} turn=${turn}`)
+        return
+      }
+      if (inboxBusy(agent)) {
+        this.observer.skippedByUser(turn)
+        return
+      }
+      const fresh = recoveryPolicy(this.live.current(), recovery)
+      if (!fresh.enabled || state.counts[recovery] >= fresh.limit) return
+      const message = makeContinuationMessage(fresh.prompt)
+      if (goalTicket) {
+        if (!this.goals?.recover(agent, goalTicket, message)) {
+          diag(`放弃 goal 恢复 session=${sessionId} turn=${turn}: 目标已变化或轮次耗尽`)
+          return
         }
-      })()
-    }
-    attempt(1)
+      } else {
+        agent.followup(message)
+      }
+      state.counts[recovery] += 1
+      const known = this.models.of(sessionId)
+      this.observer.continued({ turn, provider: known?.provider, model: known?.model })
+      diag(`续写已投递 via=${via} session=${sessionId} turn=${turn}`
+        + ` recovery=${recovery} prompt=${fresh.custom ? 'custom' : 'default'}`
+        + ` text=${hasVisibleText ? 'yes' : 'no'} count=${state.counts[recovery]}/${fresh.limit}`)
+    }).catch(error => {
+      diag(`续写投递失败 via=${via} session=${sessionId} turn=${turn}: ${String(error)}`)
+    })
   }
 }
