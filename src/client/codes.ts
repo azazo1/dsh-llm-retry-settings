@@ -44,8 +44,8 @@ export const CODE_CATEGORIES: CodeCategory[] = [
 /**
  * 已知错误码全集.
  *
- * 刻意不列 (在 `agent/request-error` 之前抛出, 勾选也永远命中不了): dsh-llm 注册期码
- * NO_ADAPTER / INVALID_ADAPTER / DUPLICATE_ADAPTER / INVALID_CATALOG / *_DIRECTORY /
+ * 刻意不列仅在注册期出现的错误码:
+ * INVALID_ADAPTER / DUPLICATE_ADAPTER / INVALID_CATALOG / *_DIRECTORY /
  * *_DISCOVERY / INVALID_MODEL_* / INVALID_PREPARED_CALL / REGISTRATION_DISPOSED /
  * INVARIANT, 以及凭证与发现期码 NO_CREDENTIAL_STORE / UNSTORABLE_PROVIDER_ID /
  * DISCOVERY_FAILED / DISCOVERY_UNSUPPORTED.
@@ -60,6 +60,8 @@ export const KNOWN_CODES: KnownCode[] = [
   { code: 'TIMEOUT', cat: 'transient', descKey: 'codeTimeout' },
   { code: 'TRANSPORT', cat: 'transient', descKey: 'codeTransport' },
   { code: 'EMPTY_RESPONSE', cat: 'transient', descKey: 'codeEmptyResponse' },
+  { code: 'INVALID_TOOL_ARGUMENTS', cat: 'transient', descKey: 'codeToolArgs' },
+  { code: 'NO_ADAPTER', cat: 'transient', descKey: 'codeAdapter' },
   { code: 'STREAM_CLOSED', cat: 'transient', descKey: 'codeStreamClosed' },
   { code: 'MALFORMED_RESPONSE', cat: 'transient', descKey: 'codeMalformedResponse' },
   { code: 'INVALID_RESPONSE', cat: 'transient', descKey: 'codeInvalidResponse' },
@@ -79,6 +81,11 @@ export const KNOWN_CODES: KnownCode[] = [
   { code: 'UNSUPPORTED_CONTENT', cat: 'content', warn: true, descKey: 'codeUnsupportedContent' },
   { code: 'UNSUPPORTED_REASONING_EFFORT', cat: 'content', warn: true, descKey: 'codeUnsupportedReasoningEffort' },
   { code: 'FILES_API', cat: 'content', warn: true, descKey: 'codeFilesApi' },
+  { code: 'IMAGE_OFFLOAD_REQUIRED', cat: 'content', warn: true, descKey: 'codeImageOffload' },
+  { code: 'CLIENT_UPGRADE_REQUIRED', cat: 'content', warn: true, descKey: 'codeUpgrade' },
+  { code: 'MODEL_UNSUPPORTED', cat: 'content', warn: true, descKey: 'codeModelUnsupported' },
+  { code: 'ACCOUNT_SIGN_IN_REQUIRED', cat: 'auth', warn: true, descKey: 'codeSignIn' },
+  { code: 'ACCOUNT_TOKEN_INVALID', cat: 'auth', descKey: 'codeAccountToken' },
   // —— 凭证与鉴权 ——
   { code: 'AUTH', cat: 'auth', warn: true, descKey: 'codeAuth' },
   { code: 'INVALID_CREDENTIAL', cat: 'auth', warn: true, descKey: 'codeInvalidCredential' },

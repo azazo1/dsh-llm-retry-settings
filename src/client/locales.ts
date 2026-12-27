@@ -39,6 +39,9 @@ export type RetryLocaleKey =
   | 'fieldMaxHint'
   | 'fieldJitter'
   | 'fieldJitterHint'
+  | 'honorRetryAfter' | 'honorRetryAfterHint' | 'retryAfterCap' | 'retryAfterCapHint'
+  | 'codeToolArgs' | 'codeAdapter' | 'codeImageOffload' | 'codeUpgrade' | 'codeModelUnsupported' | 'codeSignIn' | 'codeAccountToken'
+  | 'statsProcess'
   | 'groupCodes'
   | 'fieldCodesHint'
   | 'codesNone'
@@ -224,6 +227,18 @@ export const zh: Record<RetryLocaleKey, string> = {
   fieldMax: '最大退避',
   fieldMaxHint: '退避时间封顶的毫秒数',
   fieldJitter: '抖动比例',
+  honorRetryAfter: '遵照服务端的 Retry-After 建议',
+  honorRetryAfterHint: '建议等待时间超过最大退避时, 临时延长等待, 不超过下面的上限.',
+  retryAfterCap: '服务端建议等待上限 (ms)',
+  retryAfterCapHint: '至少 1000 毫秒, 默认 60000 毫秒.',
+  codeToolArgs: '模型生成的工具参数无效',
+  codeAdapter: '当前没有可用的模型适配器',
+  codeImageOffload: '需要先卸载图片',
+  codeUpgrade: '需要升级客户端',
+  codeModelUnsupported: '当前服务不支持该模型',
+  codeSignIn: '需要先登录账号',
+  codeAccountToken: '账号令牌已失效',
+  statsProcess: '本进程重试 {n} 次',
   fieldJitterHint: '0~1，给退避加随机抖动避免同时重试',
   groupCodes: '补充可重试的错误码',
   fieldCodesHint: '按“重试有没有恢复价值”分六组列出；组标题上标出本组已选数量。勾选的码与 provider 内置列表取并集（不覆盖已有码）。琥珀色 = 重试通常无意义，慎选；STREAM_ERROR 流式失败归入 PI_AI_ERROR，SSE 卡流归入 TIMEOUT。provider 配置里手工加入、不在清单内的码会出现在“自定义”组里。',
@@ -318,7 +333,7 @@ export const zh: Record<RetryLocaleKey, string> = {
   overrideShortInitial: '初始',
   overrideShortMax: '封顶',
   overrideShortJitter: '抖动%',
-  groupStats: '重试观测（本进程累计）',
+  groupStats: '重试观测 (保留记录累计)',
   statsRefresh: '刷新',
   statsLoading: '读取中…',
   statsUnavailable: '拿不到宿主数据：{msg}。宿主半边的观测路由需要重启内核后才注册。',
@@ -392,6 +407,18 @@ export const en: Record<RetryLocaleKey, string> = {
   fieldMax: 'Max backoff',
   fieldMaxHint: 'Upper bound for the backoff wait',
   fieldJitter: 'Jitter ratio',
+  honorRetryAfter: 'Honor Retry-After',
+  honorRetryAfterHint: 'Extend the backoff when requested by the provider, up to the limit below.',
+  retryAfterCap: 'Retry-After limit (ms)',
+  retryAfterCapHint: 'Minimum 1000 ms, default 60000 ms.',
+  codeToolArgs: 'Invalid tool arguments from the model',
+  codeAdapter: 'No adapter is available for this model',
+  codeImageOffload: 'Images must be offloaded first',
+  codeUpgrade: 'Upgrade the client first',
+  codeModelUnsupported: 'The provider does not support this model',
+  codeSignIn: 'Sign in to your account first',
+  codeAccountToken: 'Account token is no longer valid',
+  statsProcess: 'Retries in this process: {n}',
   fieldJitterHint: '0~1, randomizes each backoff to avoid synchronized retries',
   groupCodes: 'Extra retryable error codes',
   fieldCodesHint: 'Grouped into six buckets by "is retrying worth it"; each group title shows how many of its codes are picked. Your picks are unioned with the provider\'s built-in list (never replacing it). Amber = retrying usually does not help. STREAM_ERROR folds into PI_AI_ERROR, SSE stalls into TIMEOUT. Codes added by hand in a provider config appear in the "Custom" group.',
@@ -486,7 +513,7 @@ export const en: Record<RetryLocaleKey, string> = {
   overrideShortInitial: 'initial',
   overrideShortMax: 'cap',
   overrideShortJitter: 'jitter%',
-  groupStats: 'Retry observation (this kernel run)',
+  groupStats: 'Retry history (retained events)',
   statsRefresh: 'Refresh',
   statsLoading: 'Loading…',
   statsUnavailable: 'Host data unavailable: {msg}. The host half registers these routes only after a kernel restart.',

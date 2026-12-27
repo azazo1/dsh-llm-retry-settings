@@ -25,6 +25,8 @@ import { CODE_RE } from './codes.ts'
 /** 卡片读到的配置形状 (就是 profile patch 里的那几个字段). */
 export interface RetrySettings {
   enabled?: boolean
+  honorProviderRetryAfter?: boolean
+  maxProviderRetryAfterMs?: number
   maxRetries?: number
   initialDelayMs?: number
   maxDelayMs?: number
@@ -68,6 +70,8 @@ export interface RetryOverrides {
   initialDelayMs: boolean
   maxDelayMs: boolean
   jitterRatio: boolean
+  honorProviderRetryAfter: boolean
+  maxProviderRetryAfterMs: boolean
   retryableCodes: boolean
   autoContinue: boolean
   maxContinuations: boolean
@@ -86,6 +90,8 @@ export interface RetryOverrides {
 /** 卡片读到的整块状态. */
 export interface RetryCardState extends SettingsFormShell {
   enabled: boolean
+  honorProviderRetryAfter: boolean
+  maxProviderRetryAfterMsText: string
   maxRetriesText: string
   initialDelayMsText: string
   maxDelayMsText: string
@@ -120,6 +126,7 @@ export interface RetryCardFace extends SettingsFormActions {
   }
   /** 总开关 (重试覆盖). */
   setEnabled(next: boolean): void
+  setHonorProviderRetryAfter(next: boolean): void
   /** 输出截断自动续写开关. */
   setAutoContinue(next: boolean): void
   /** 最终可恢复错误结束后发送新消息的开关. */
@@ -148,6 +155,7 @@ export type TextFieldName =
   | 'initialDelayMsText'
   | 'maxDelayMsText'
   | 'jitterPercentText'
+  | 'maxProviderRetryAfterMsText'
   | 'maxContinuationsText'
   | 'continuationPrompt'
   | 'repeatMinRepeatsText'
@@ -160,6 +168,8 @@ export type TextFieldName =
 /** 草稿里可以显式写入的字段. */
 interface FieldValues {
   enabled: boolean
+  honorProviderRetryAfter: boolean
+  maxProviderRetryAfterMsText: string
   maxRetriesText: string
   initialDelayMsText: string
   maxDelayMsText: string
@@ -288,6 +298,7 @@ export class RetrySettingsForm {
     return {
       hooks: { retryCard: this.store },
       setEnabled: (next) => { this.setField('enabled', next) },
+      setHonorProviderRetryAfter: (next) => { this.setField('honorProviderRetryAfter', next) },
       setAutoContinue: (next) => { this.setField('autoContinue', next) },
       setErrorContinue: (next) => { this.setField('errorContinue', next) },
       setRepeatMode: (next) => { this.setField('repeatMode', next) },
@@ -424,6 +435,8 @@ export class RetrySettingsForm {
     layer = { ...DEFAULTS, ...migrateConfig(layer) }
     switch (name) {
       case 'enabled': return (layer?.enabled === true) as FieldValues[K]
+      case 'honorProviderRetryAfter': return (layer.honorProviderRetryAfter ?? DEFAULTS.honorProviderRetryAfter) as FieldValues[K]
+      case 'maxProviderRetryAfterMsText': return String(layer.maxProviderRetryAfterMs ?? DEFAULTS.maxProviderRetryAfterMs) as FieldValues[K]
       case 'maxRetriesText': return String(layer?.maxRetries ?? 0) as FieldValues[K]
       case 'initialDelayMsText': return String(layer?.initialDelayMs ?? 0) as FieldValues[K]
       case 'maxDelayMsText': return String(layer?.maxDelayMs ?? 0) as FieldValues[K]
@@ -473,6 +486,7 @@ export class RetrySettingsForm {
     const maxRetriesText = this.field('maxRetriesText')
     const initialDelayMsText = this.field('initialDelayMsText')
     const maxDelayMsText = this.field('maxDelayMsText')
+    const maxProviderRetryAfterMsText = this.field('maxProviderRetryAfterMsText')
     const jitterPercentText = this.field('jitterPercentText')
     const maxContinuationsText = this.field('maxContinuationsText')
     const repeatMaxContinuationsText = this.field('repeatMaxContinuationsText')
@@ -482,6 +496,7 @@ export class RetrySettingsForm {
     const numbersInvalid = nonNegativeInt(maxRetriesText) === undefined
       || positiveInt(initialDelayMsText) === undefined
       || positiveInt(maxDelayMsText) === undefined
+      || (positiveInt(maxProviderRetryAfterMsText) ?? 0) < 1000
       || percentToRatio(jitterPercentText) === undefined
       || nonNegativeInt(maxContinuationsText) === undefined
       || nonNegativeInt(repeatMaxContinuationsText) === undefined
@@ -504,6 +519,8 @@ export class RetrySettingsForm {
       saving: this.saving,
       failed: this.failed,
       enabled: this.field('enabled'),
+      honorProviderRetryAfter: this.field('honorProviderRetryAfter'),
+      maxProviderRetryAfterMsText,
       maxRetriesText,
       initialDelayMsText,
       maxDelayMsText,
@@ -523,6 +540,8 @@ export class RetrySettingsForm {
       overrides,
       overridden: {
         enabled: this.overriddenOf('enabled'),
+        honorProviderRetryAfter: this.overriddenOf('honorProviderRetryAfter'),
+        maxProviderRetryAfterMs: this.overriddenOf('maxProviderRetryAfterMsText'),
         maxRetries: this.overriddenOf('maxRetriesText'),
         initialDelayMs: this.overriddenOf('initialDelayMsText'),
         maxDelayMs: this.overriddenOf('maxDelayMsText'),
@@ -584,6 +603,7 @@ export class RetrySettingsForm {
           : { op: 'set', path: [path], value: parsed }
       }
       case 'initialDelayMsText':
+      case 'maxProviderRetryAfterMsText':
       case 'maxDelayMsText': {
         const parsed = positiveInt(String(value))
         return parsed === undefined || parsed === Number(this.effectiveValue(name))
@@ -629,6 +649,7 @@ export class RetrySettingsForm {
 /** 是否是文本类草稿字段名. */
 function isTextFieldName(field: string): field is TextFieldName {
   return field === 'maxRetriesText' || field === 'initialDelayMsText' || field === 'maxDelayMsText'
+    || field === 'maxProviderRetryAfterMsText'
     || field === 'jitterPercentText' || field === 'maxContinuationsText' || field === 'continuationPrompt'
     || field === 'repeatMaxContinuationsText' || field === 'errorMaxContinuationsText' || field === 'errorContinuationPrompt'
     || field === 'repeatMinRepeatsText' || field === 'repeatMinCharsText' || field === 'repeatContinuationPrompt'
@@ -640,6 +661,7 @@ function configPathOf(name: FieldName): string {
     case 'maxRetriesText': return 'maxRetries'
     case 'initialDelayMsText': return 'initialDelayMs'
     case 'maxDelayMsText': return 'maxDelayMs'
+    case 'maxProviderRetryAfterMsText': return 'maxProviderRetryAfterMs'
     case 'jitterPercentText': return 'jitterRatio'
     case 'maxContinuationsText': return 'maxContinuations'
     case 'repeatMaxContinuationsText': return 'repeatMaxContinuations'
@@ -656,6 +678,8 @@ function draftFieldOf(path: string): FieldName | undefined {
     case 'maxRetries': return 'maxRetriesText'
     case 'initialDelayMs': return 'initialDelayMsText'
     case 'maxDelayMs': return 'maxDelayMsText'
+    case 'maxProviderRetryAfterMs': return 'maxProviderRetryAfterMsText'
+    case 'honorProviderRetryAfter': return 'honorProviderRetryAfter'
     case 'jitterRatio': return 'jitterPercentText'
     case 'maxContinuations': return 'maxContinuationsText'
     case 'repeatMaxContinuations': return 'repeatMaxContinuationsText'

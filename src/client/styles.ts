@@ -73,7 +73,7 @@ const CSS_TEXT = `
 .dsh-lrs-curveDot { fill: var(--dsw-alias-state-business-primary); }
 .dsh-lrs-curveCap { stroke: var(--dsw-alias-label-tertiary); stroke-width: 1; stroke-dasharray: 3 3; }
 .dsh-lrs-curveAxis { fill: var(--dsw-alias-label-tertiary); font-size: 9px; }
-.dsh-lrs-statHead { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.dsh-lrs-statHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .dsh-lrs-statGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
 .dsh-lrs-statCell { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-interactive-bg-hover); }
 .dsh-lrs-statVal { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); }

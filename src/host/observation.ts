@@ -7,7 +7,8 @@
  * @module dsh-llm-retry-settings/host/observation
  */
 
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { LOG_PATH, PACKAGE_NAME, STATS_PATH, type Config } from '../shared.ts'
 import { LOG_FILE } from './config.ts'
@@ -52,9 +53,15 @@ export class Observer {
   private capped = 0
   private skipped = 0
   private repetitions = 0
-  private readonly byCode: Record<string, number> = {}
-  private readonly byProvider: Record<string, number> = {}
+  private readonly byCode: Record<string, number> = Object.create(null)
+  private readonly byProvider: Record<string, number> = Object.create(null)
   private readonly recent: StatEntry[] = []
+  private readonly file: string | undefined
+  private cached?: { key: string; totals: ReturnType<Observer['snapshot']> }
+
+  constructor(private readonly directory?: string) {
+    if (directory) this.file = join(directory, 'events.jsonl')
+  }
 
   /** 一次请求失败被重试链路接管. */
   retry(entry: { code: string; provider: string; model: string; turn?: number | undefined; delayMs: number }): void {
@@ -111,7 +118,7 @@ export class Observer {
   }
 
   /** 只读快照. */
-  snapshot(): unknown {
+  snapshot() {
     return {
       startedAt: this.startedAt,
       retries: this.retries,
@@ -128,6 +135,47 @@ export class Observer {
   private push(entry: StatEntry): void {
     this.recent.push(entry)
     while (this.recent.length > RECENT_MAX) this.recent.shift()
+    if (!this.file || !this.directory) return
+    try {
+      mkdirSync(this.directory, { recursive: true })
+      const line = `${JSON.stringify(entry)}\n`
+      const size = statSync(this.file, { throwIfNoEntry: false })?.size ?? 0
+      const write = size + Buffer.byteLength(line) > 512 * 1024 ? writeFileSync : appendFileSync
+      write(this.file, line, { mode: 0o600 })
+    } catch { /* 统计目录不可写时仅保留内存统计. */ }
+  }
+
+  /** 保留窗口内跨进程累计, 不把诊断文本或会话内容写入事件文件. */
+  lifetime(): ReturnType<Observer['snapshot']> | undefined {
+    if (!this.file) return undefined
+    try {
+      const { size, mtimeMs } = statSync(this.file)
+      const key = `${size}:${mtimeMs}`
+      if (this.cached?.key === key) return this.cached.totals
+      const total = new Observer()
+      for (const line of readFileSync(this.file, 'utf8').split('\n')) {
+        if (!line) continue
+        let event: StatEntry
+        try { event = JSON.parse(line) } catch { continue }
+        if (!Number.isFinite(event?.t)) continue
+        switch (event.kind) {
+          case 'retry':
+            total.retries++
+            if (typeof event.code === 'string') bump(total.byCode, event.code)
+            if (typeof event.provider === 'string') bump(total.byProvider, event.provider)
+            break
+          case 'continue': total.continues++; break
+          case 'cap': total.capped++; break
+          case 'skip': total.skipped++; break
+          case 'repeat': total.repetitions++; break
+          default: continue
+        }
+        total.push(event)
+      }
+      const totals = total.snapshot()
+      this.cached = { key, totals }
+      return totals
+    } catch { return undefined }
   }
 }
 
@@ -185,10 +233,12 @@ export function installObservationRoutes(ctx: Context, observer: Observer, sourc
             now: Date.now(),
             config: {
               ...config,
+              errorContinuationPrompt: config.errorContinuationPrompt.trim() === '' ? '(内置默认)' : '(自定义)',
               repeatContinuationPrompt: config.repeatContinuationPrompt.trim() === '' ? '(内置默认)' : '(自定义)',
               continuationPrompt: config.continuationPrompt.trim() === '' ? '(内置默认)' : '(自定义)',
             },
             stats: observer.snapshot(),
+            lifetime: observer.lifetime(),
             models: sources.models(),
           })
         },
@@ -199,8 +249,8 @@ export function installObservationRoutes(ctx: Context, observer: Observer, sourc
         requestBody: 'buffered',
         fetch: async (request: Request) => {
           const url = new URL(request.url)
-          const asked = Number(url.searchParams.get('tail') ?? '80')
-          const tail = Math.min(Math.max(Number.isFinite(asked) ? asked : 80, 1), LOG_TAIL_MAX)
+          const asked = Number(url.searchParams.get('tail')?.trim() || '80')
+          const tail = Math.min(Math.max(Number.isFinite(asked) ? Math.trunc(asked) : 80, 1), LOG_TAIL_MAX)
           try {
             const lines = readFileSync(LOG_FILE, 'utf8').split('\n')
             return jsonResponse({

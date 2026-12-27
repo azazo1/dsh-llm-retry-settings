@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
-import { agentCarrier } from '@deepseek-ai/dsh-agent'
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { AutoContinue } from '../src/host/auto-continue.ts'
 import { normalizeConfig } from '../src/host/config.ts'
 import { setDiagActive } from '../src/host/diag.ts'
@@ -49,7 +49,7 @@ function harness(options = {}) {
   guard.install()
   new AutoContinue(ctx, live as any, models, observer, guard, goals).install()
   let attempt = 0
-  const emitFrame = (frame: any) => ctx.emit(agentCarrier(agent), 'agent/assistant-stream', { agent, frame })
+  const emitFrame = (frame: any) => ctx.emit(scopeTarget(agent, agent), 'agent/assistant-stream', { agent, frame })
   const start = (turn: number) => {
     controller = new AbortController()
     attempt += 1
@@ -70,7 +70,7 @@ function harness(options = {}) {
     journal.push(event)
     if (!fallbackOnly) ctx.emit('session/event', session as any, event as any)
     agent.status = 'idle'
-    ctx.emit(agentCarrier(agent), 'agent/status', { agent, status: 'idle' })
+    ctx.emit(scopeTarget(agent, agent), 'agent/status', { agent, status: 'idle' })
   }
   return {
     ctx, config, agent, guard, observer, delivered, injected, cancellations, start, chunk, end, append,
@@ -194,7 +194,7 @@ function mountGoal(h: ReturnType<typeof harness>, initial = {}, goalRound = true
       if (operation === 'complete') service.value.phase = 'complete'
       if (operation === 'resume') service.value.phase = 'active'
       service.value.activation = operation === 'resume' ? 'armed' : 'disarmed'
-      h.ctx.emit(agentCarrier(h.agent), 'goal/changed' as any, {
+      h.ctx.emit(scopeTarget(h.agent, h.agent), 'goal/changed' as any, {
         agent: h.agent, change: { operation, goal: { ...service.value } },
       })
     },
@@ -389,9 +389,9 @@ test('等待 idle 时配置关闭, 排队输入和 dispose 均使待发续写失
     (h: any) => { h.config.repeatMaxContinuations = 0 },
     (h: any) => { h.agent.inbox.nextTurn.push({ id: 'user' }) },
     (h: any) => { h.ctx.emit('session/disposed', h.agent.session) },
-    (h: any) => { h.ctx.emit(agentCarrier(h.agent), 'agent/disposed', { agent: h.agent }) },
+    (h: any) => { h.ctx.emit(scopeTarget(h.agent, h.agent), 'agent/disposed', { agent: h.agent }) },
     (h: any) => {
-      h.ctx.emit(agentCarrier(h.agent), 'agent/disposed', { agent: h.agent })
+      h.ctx.emit(scopeTarget(h.agent, h.agent), 'agent/disposed', { agent: h.agent })
       h.append('user/message', { source: { kind: 'user' } })
     },
     (h: any) => { h.ctx.agents.get = () => ({ ...h.agent }) },

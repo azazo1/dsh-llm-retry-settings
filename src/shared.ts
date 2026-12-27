@@ -48,11 +48,8 @@ export interface PolicyOverride {
   jitterRatio: number
 }
 
-/**
- * 默认补充码: 400 reasoning_text (INVALID_REQUEST, OpenAI thinking 模式冲突) 与
- * pi-ai 兜底错误 (PI_AI_ERROR, 覆盖 STREAM_ERROR 等流式失败).
- */
-export const DEFAULT_RETRYABLE_CODES = ['INVALID_REQUEST', 'PI_AI_ERROR']
+/** 与内核的默认瞬时错误一致, 已显式保存的自定义补充码保持不变. */
+export const DEFAULT_RETRYABLE_CODES = ['EMPTY_RESPONSE', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT']
 
 /** 默认续写指令: 卡片里可以按 provider/model 覆盖. */
 export const DEFAULT_CONTINUATION_PROMPT =
@@ -78,7 +75,9 @@ export const DEFAULT_ERROR_CONTINUATION_PROMPT =
 /** 全部默认值的唯一事实源, Schema, 迁移, 归一化及客户端共同使用. */
 export const DEFAULTS = {
   enabled: false,
-  maxRetries: 2,
+  maxRetries: 5,
+  honorProviderRetryAfter: true,
+  maxProviderRetryAfterMs: 60000,
   initialDelayMs: 500,
   maxDelayMs: 10000,
   jitterRatio: 0.1,
@@ -102,6 +101,8 @@ export const DEFAULTS = {
 /** 生效配置的形状 (客户端卡片与服务端读到的是同一份). */
 export interface Config {
   enabled: boolean
+  honorProviderRetryAfter: boolean
+  maxProviderRetryAfterMs: number
   maxRetries: number
   initialDelayMs: number
   maxDelayMs: number

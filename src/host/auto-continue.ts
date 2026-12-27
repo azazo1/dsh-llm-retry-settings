@@ -1,9 +1,7 @@
 /**
  * token 上限, 重复输出中止与最终可恢复错误结束后的自动恢复.
  *
- * 为什么不能走 `agent/request-error`: max-tokens 根本不是错误——适配器把 stop_reason
- * `length` 映射成 `{ kind: 'max-tokens' }`, agent-loop 只是结束回合, 请求本身是成功
- * 返回的, 所以重试链路永远看不到它.
+ * max-tokens 的输出需要保留. 在 turn/end 后补一轮, 不能在 request-finish 时重发原请求.
  *
  * 为什么不在 `agent/turn-stopping` 里 steer: 该钩子 payload 只有 `{agent,turn,signal}`,
  * 拿不到结束原因, 无法区分 "正常说完" 和 "被截断", steer 会变成无限续写.
@@ -29,7 +27,7 @@ import type { Observer } from './observation.ts'
 import type { SessionModels } from './session-models.ts'
 
 const CONTINUATION_SOURCE = `plugin:${PRODUCER_ID}` as const
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     [CONTINUATION_SOURCE]: { readonly kind: typeof CONTINUATION_SOURCE }
   }
@@ -45,6 +43,7 @@ const TRANSIENT_CONTINUE_CODES = new Set([
   'TIMEOUT',
   'SERVER',
   'EMPTY_RESPONSE',
+  'INVALID_TOOL_ARGUMENTS',
   'STREAM_CLOSED',
   'MALFORMED_RESPONSE',
   'INVALID_RESPONSE',

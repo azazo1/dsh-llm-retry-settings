@@ -3,7 +3,7 @@
  *
  * 本插件做四件事:
  *  1. 把配置挂进内核的设置表单 (`settings.configure`), 命名空间 = profile 条目 id.
- *  2. `agent/request-error` 上以 prepend 改写 retryPolicy: 次数/退避/抖动覆盖,
+ *  2. 在 `agent/request-finish` 的失败分支用 prepend 改写 retryPolicy,
  *     额外 retryableCodes 与 provider 内置列表取并集. `enabled=false` 时完全旁路.
  *  3. 根据独立策略恢复 token 上限, 重复中止和最终可恢复错误.
  *  4. 两条只读观测路由, 经 `/api` 通道暴露内存计数与 host.log 尾部.
@@ -15,7 +15,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { DEFAULTS, type Config as RetryConfig } from './shared.ts'
 import { AutoContinue } from './host/auto-continue.ts'
-import { Config as ConfigSchema } from './host/config.ts'
+import { Config as ConfigSchema, LOG_DIR } from './host/config.ts'
 import { DIAG_TAG, diag, summaryOf } from './host/diag.ts'
 import { GoalRecovery } from './host/goal-recovery.ts'
 import { LiveConfig } from './host/live-config.ts'
@@ -44,7 +44,7 @@ export type { ConfigView, PolicyOverride } from './shared.ts'
 export function apply(ctx: Context, config: Partial<RetryConfig> | undefined): void {
   const live = new LiveConfig(config)
   const models = new SessionModels()
-  const observer = new Observer()
+  const observer = new Observer(LOG_DIR)
   diag(`activate ${DIAG_TAG} pid=${process.pid} inject=[${inject.join(',')}] ${summaryOf(live.value)}`)
 
   installSettings(ctx, live, config)

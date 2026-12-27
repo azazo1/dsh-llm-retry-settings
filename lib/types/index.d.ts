@@ -19,6 +19,8 @@ export interface PolicyOverride {
 /** 生效配置的形状. */
 export interface Config {
   enabled: boolean
+  honorProviderRetryAfter: boolean
+  maxProviderRetryAfterMs: number
   maxRetries: number
   initialDelayMs: number
   maxDelayMs: number
@@ -27,8 +29,14 @@ export interface Config {
   autoContinue: boolean
   maxContinuations: number
   continuationPrompt: string
-  continueOnError: boolean
-  repeatDetection: boolean
+  configVersion: number
+  errorContinue: boolean
+  errorMaxContinuations: number
+  errorContinuationPrompt: string
+  repeatMode: 'off' | 'stop' | 'continue'
+  repeatMaxContinuations: number
+  continueOnError?: boolean
+  repeatDetection?: boolean
   repeatMinRepeats: number
   repeatMinChars: number
   repeatContinuationPrompt: string
@@ -41,23 +49,8 @@ export type ConfigView = Omit<Config, 'logPath'> & { logPath?: string }
 
 export declare const name = "dsh-llm-retry-settings"
 export declare const inject: string[]
-export declare const DEFAULTS: {
-    readonly enabled: boolean
-    readonly maxRetries: number
-    readonly initialDelayMs: number
-    readonly maxDelayMs: number
-    readonly jitterRatio: number
-    readonly retryableCodes: string[]
-    readonly autoContinue: boolean
-    readonly maxContinuations: number
-    readonly continuationPrompt: string
-    readonly continueOnError: boolean
-    readonly repeatDetection: boolean
-    readonly repeatMinRepeats: number
-    readonly repeatMinChars: number
-    readonly repeatContinuationPrompt: string
-    readonly overrides: PolicyOverride[]
-}
+export type RetryConfig = Config
+export declare const DEFAULTS: Readonly<Omit<Config, 'logPath' | 'continueOnError' | 'repeatDetection'>>
 /** schemastery schema; 每个可编辑字段都标了 `.volatile()`. */
 export declare const Config: unknown
 export declare function apply(ctx: Context, config: Partial<Config> | undefined): void

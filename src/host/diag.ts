@@ -10,15 +10,18 @@
  * @module dsh-llm-retry-settings/host/diag
  */
 
-import { appendFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import type { Config } from '../shared.ts'
 import { LOG_DIR, LOG_FILE } from './config.ts'
 
-/**
- * 诊断构建标记: 写进 host.log, 用来确认运行中的到底是哪一版 `lib/index.js`.
- * 发版时跟着 package.json 的 version 一起改.
- */
-export const DIAG_TAG = 'v0.2.0'
+/** 热更新时也从当前包读取版本, 不依赖模块缓存. */
+export const DIAG_TAG = (() => {
+  try {
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    if (typeof version === 'string' && version) return `v${version}`
+  } catch { /* 独立测试包没有清单. */ }
+  return 'unknown'
+})()
 
 /** 超过这个字节数就整文件重写, 不留历史. */
 const DIAG_MAX_BYTES = 256 * 1024

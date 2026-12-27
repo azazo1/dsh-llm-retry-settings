@@ -40,8 +40,9 @@ DSH 的 LLM 请求重试与自动恢复设置页. 在插件管理页编辑, 保�
 
 | 组 | 配置键 | 默认值 |
 | --- | --- | --- |
-| 请求重试 | `enabled`, `maxRetries`, `initialDelayMs`, `maxDelayMs`, `jitterRatio` | `false`, `2`, `500`, `10000`, `0.1` |
-| 请求重试 | `retryableCodes`, `overrides` | `["INVALID_REQUEST", "PI_AI_ERROR"]`, `[]` |
+| 请求重试 | `enabled`, `maxRetries`, `initialDelayMs`, `maxDelayMs`, `jitterRatio` | `false`, `5`, `500`, `10000`, `0.1` |
+| 请求重试 | `honorProviderRetryAfter`, `maxProviderRetryAfterMs` | `true`, `60000` |
+| 请求重试 | `retryableCodes`, `overrides` | `["EMPTY_RESPONSE", "INVALID_TOOL_ARGUMENTS", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT"]`, `[]` |
 | token 续写 | `autoContinue`, `maxContinuations`, `continuationPrompt` | `false`, `2`, `""` |
 | 重复处理 | `repeatMode`, `repeatMaxContinuations`, `repeatContinuationPrompt` | `off`, `2`, `""` |
 | 重复阈值 | `repeatMinRepeats`, `repeatMinChars` | `8`, `256` |
@@ -51,7 +52,7 @@ DSH 的 LLM 请求重试与自动恢复设置页. 在插件管理页编辑, 保�
 
 ## 安装与使用
 
-需要 DSH `^0.3.0-rc.1`, 以及宿主的 `settings`, `agents`, `sessions` 服务. 插件自带配置 UI, 不需要另外安装 UI 包.
+需要 DSH `^0.4.0-rc.1`, 以及宿主的 `settings`, `agents`, `sessions` 服务. 插件自带配置 UI, 不需要另外安装 UI 包.
 
 ```shell
 dsh plugin --profile web add github:azazo1/dsh-llm-retry-settings
@@ -61,7 +62,7 @@ dsh plugin --profile web add github:azazo1/dsh-llm-retry-settings
 
 ## 观测与排错
 
-页面末尾显示重试, 重复中止, 自动继续, 触顶和让位 user 的计数, 以及 provider/model 明细. 日志默认在 `~/.dsh/logs/dsh-llm-retry-settings/host.log`, 也可由设置页定位. 日志不保存原始模型输出.
+页面末尾显示重试, 重复中止, 自动继续, 触顶和让位 user 的计数, 以及 provider/model 明细. 日志默认在 `~/.dsh/logs/dsh-llm-retry-settings/host.log`, 也可由设置页定位. 同目录的 `events.jsonl` 跨进程保留最近一批事件, 达到 512 KiB 后从新记录开始累计, 不保存模型输出文本. 统计不可读时退回本进程计数.
 
 恢复诊断会标出 `recovery=token|repeat|error`, 本组启用状态和 `count=N/M`. `bail` 表示触顶或无法投递, `放弃过期投递` 表示等待期间状态变化, `续写已投递` 表示已成功入队. 配置迁移写回失败会记录原因, 有效配置仍按新格式运行.
 

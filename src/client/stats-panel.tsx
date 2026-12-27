@@ -39,6 +39,7 @@ interface StatsResponse {
   diagTag?: string
   pid?: number
   now?: number
+  lifetime?: StatsResponse['stats']
   stats?: {
     startedAt?: number
     retries?: number
@@ -148,15 +149,16 @@ export function StatsPanel(props: { logPath: string; t: Translate<RetryLocaleKey
     })()
   }
 
-  const stats = state.data?.stats
+  const current = state.data?.stats
+  const stats = state.data?.lifetime ?? current
   const recent = stats?.recent ?? []
   const providerNames = providerLabels(recent)
   const codes = topEntries(stats?.byCode, TOP_SHOWN)
   const providers = topEntries(stats?.byProvider, TOP_SHOWN)
   const liveModels = Object.entries(state.data?.models ?? {})
-  const uptime = stats?.startedAt === undefined
+  const uptime = current?.startedAt === undefined
     ? ''
-    : t('statsUptime', { mins: String(Math.max(0, Math.round((Date.now() - stats.startedAt) / 60000))) })
+    : t('statsUptime', { mins: String(Math.max(0, Math.round((Date.now() - current.startedAt) / 60000))) })
 
   const cell = (label: string, value: number | undefined): ReactNode => (
     <div className="dsh-lrs-statCell" key={label}>
@@ -183,6 +185,7 @@ export function StatsPanel(props: { logPath: string; t: Translate<RetryLocaleKey
       {/* 组标题由外层的 fieldset legend 提供, 这里只放状态徽标与刷新. */}
       <div className="dsh-lrs-statHead">
         {state.data?.diagTag === undefined ? null : <Tag tone="quiet">{t('statsDiag', { tag: state.data.diagTag })}</Tag>}
+        {state.data?.lifetime && <Tag tone="quiet">{t('statsProcess', { n: String(current?.retries ?? 0) })}</Tag>}
         {uptime === '' ? null : <Tag tone="quiet">{uptime}</Tag>}
         <Button
           variant="ghost"

@@ -193,6 +193,24 @@ export function RetrySettingsCard(props: RetrySettingsCardProps): ReactNode {
         )}
       </div>
 
+      <SwitchRow
+        label={t('honorRetryAfter')}
+        notes={[t('honorRetryAfterHint')]}
+        checked={state.honorProviderRetryAfter}
+        overridden={state.overridden.honorProviderRetryAfter}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        disabled={locked}
+        onToggle={props.setHonorProviderRetryAfter}
+        onReset={() => props.resetField('honorProviderRetryAfter')}
+      />
+      {numberField(
+        'plugin-config-llm-retry-retry-after-cap', t('retryAfterCap'), t('retryAfterCapHint'),
+        state.maxProviderRetryAfterMsText, state.overridden.maxProviderRetryAfterMs,
+        !/^\d+$/.test(state.maxProviderRetryAfterMsText.trim()) || Number(state.maxProviderRetryAfterMsText) < 1000,
+        'maxProviderRetryAfterMsText', 'maxProviderRetryAfterMs',
+      )}
+
       <FieldGroup legend={t('groupBackoff')}>
         <BackoffViz
           maxRetries={Number(state.maxRetriesText) || 0}

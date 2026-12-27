@@ -46,6 +46,8 @@ export const LOG_FILE = join(LOG_DIR, 'host.log')
  */
 export const Config = z.object({
   enabled: z.boolean().default(DEFAULTS.enabled).volatile(),
+  honorProviderRetryAfter: z.boolean().default(DEFAULTS.honorProviderRetryAfter).volatile(),
+  maxProviderRetryAfterMs: z.number().step(1).min(1000).default(DEFAULTS.maxProviderRetryAfterMs).volatile(),
   maxRetries: z.number().step(1).min(0).default(DEFAULTS.maxRetries).volatile(),
   initialDelayMs: z.number().min(1).default(DEFAULTS.initialDelayMs).volatile(),
   maxDelayMs: z.number().min(1).default(DEFAULTS.maxDelayMs).volatile(),
@@ -142,6 +144,8 @@ export function coerceConfig(raw: Partial<ConfigShape> | undefined | null, fallb
   const logPath = unvol(raw?.logPath)
   const config: ConfigShape = {
     enabled: asBool(raw?.enabled) ?? fallback.enabled,
+    honorProviderRetryAfter: asBool(raw?.honorProviderRetryAfter) ?? fallback.honorProviderRetryAfter,
+    maxProviderRetryAfterMs: asInt(raw?.maxProviderRetryAfterMs, 1000) ?? fallback.maxProviderRetryAfterMs,
     maxRetries: asInt(raw?.maxRetries, 0) ?? fallback.maxRetries,
     initialDelayMs: asInt(raw?.initialDelayMs, 1) ?? fallback.initialDelayMs,
     maxDelayMs: asInt(raw?.maxDelayMs, 1) ?? fallback.maxDelayMs,

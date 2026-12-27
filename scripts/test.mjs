@@ -14,7 +14,7 @@ const outputs = await Promise.all(tests.map(async name => {
   const outfile = path.join(outdir, name.replace(/\.ts$/, '.mjs'))
   await build({ entryPoints: [path.join(root, 'tests', name)], outfile,
     bundle: true, platform: 'node', format: 'esm', target: 'node20', logLevel: 'warning',
-    external: ['@deepseek-ai/cordis', '@deepseek-ai/cordis-plugin-loader', '@deepseek-ai/dsh-agent'],
+    external: ['@deepseek-ai/cordis', '@deepseek-ai/cordis-plugin-loader', '@deepseek-ai/dsh-agent', '@deepseek-ai/dsh-scope'],
     // 浏览器平台模块由宿主提供, 草稿测试仅替换 store, 不安装其整套前端依赖.
     plugins: [{ name: 'test-platform-store', setup(build) {
       build.onResolve({ filter: /^@deepseek-ai\/dsh-client-store$/ }, () => ({

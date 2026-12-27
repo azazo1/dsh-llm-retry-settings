@@ -4,7 +4,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { agentCarrier } from '@deepseek-ai/dsh-agent'
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { Config as ConfigSchema } from '../src/host/config.ts'
 import { LiveConfig } from '../src/host/live-config.ts'
 import { Observer } from '../src/host/observation.ts'
@@ -108,10 +108,10 @@ for (const channel of ['text-delta', 'reasoning-delta'] as const) {
       session: { id: `test-${channel}` },
       cancel: (cause: unknown) => { cancellations.push(cause) },
     }
-    h.root.emit(agentCarrier(agent), 'agent/assistant-stream', {
+    h.root.emit(scopeTarget(agent, agent), 'agent/assistant-stream', {
       agent, frame: { type: 'start', attemptId: '1', revision: 1, turn: 1, step: 1 },
     })
-    const chunk = (text: string) => h.root.emit(agentCarrier(agent), 'agent/assistant-stream', {
+    const chunk = (text: string) => h.root.emit(scopeTarget(agent, agent), 'agent/assistant-stream', {
       agent, frame: { type: 'chunk', attemptId: '1', revision: 1, index: 0, time: 0,
         chunk: { type: channel, index: 0, text } },
     })

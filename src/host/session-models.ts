@@ -1,8 +1,7 @@
 /**
  * 会话 → 最近一次请求的 provider / model.
  *
- * 宿主侧 `agent/request-error` 的 payload 里只有 provider, 没有 model, 而 overrides
- * 的 model 匹配需要它; 模型名只出现在会话事件的请求元数据里, 所以这里做一份有界缓存.
+ * request-finish 给出实际请求的模型. 这里为续写和观测面板保留最近一次结果.
  * @module dsh-llm-retry-settings/host/session-models
  */
 
